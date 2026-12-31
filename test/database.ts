@@ -5195,6 +5195,55 @@ START-OF-SELECTION.
     }, {postgres: false, snowflake: false, hana: false});
   });
 
+  it("SELECT, host variables in the expressions of the field list", async () => {
+    const code = `
+TYPES: BEGIN OF ty_row,
+         keyfield   TYPE zquan-keyfield,
+         named      TYPE string,
+         calculated TYPE p LENGTH 10 DECIMALS 4,
+         rounded    TYPE p LENGTH 10 DECIMALS 2,
+         texted     TYPE string,
+         literal    TYPE string,
+       END OF ty_row.
+DATA ls_quan TYPE zquan.
+DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA ls_row TYPE ty_row.
+DATA lv_rate TYPE p LENGTH 5 DECIMALS 2 VALUE '1.25'.
+DATA lv_max TYPE p LENGTH 10 DECIMALS 4.
+DATA: BEGIN OF ls_text,
+        suffix TYPE string,
+      END OF ls_text.
+ls_text-suffix = |'s|.
+ls_quan-keyfield = 'A'.
+ls_quan-valuefield = '2.50'.
+INSERT zquan FROM ls_quan.
+ls_quan-keyfield = 'B'.
+ls_quan-valuefield = 3.
+INSERT zquan FROM ls_quan.
+
+SELECT keyfield,
+       replace( keyfield, 'A', @ls_text-suffix ) AS named,
+       valuefield * @lv_rate AS calculated,
+       round( valuefield * @( lv_rate + 1 ), 2 ) AS rounded,
+       CASE WHEN keyfield = @ls_quan-keyfield THEN @ls_text-suffix ELSE 'none' END AS texted,
+       replace( keyfield, 'A', \`it's\` ) AS literal
+  FROM zquan ORDER BY keyfield INTO TABLE @lt_rows.
+LOOP AT lt_rows INTO ls_row.
+  CONDENSE: ls_row-named, ls_row-literal.
+  WRITE / |{ ls_row-keyfield },{ ls_row-named },{ ls_row-calculated },{ ls_row-rounded },{ ls_row-texted },{ ls_row-literal }|.
+ENDLOOP.
+
+SELECT SINGLE MAX( valuefield * @lv_rate ) FROM zquan INTO @lv_max.
+WRITE / |{ lv_max }|.`;
+    const files = [
+      {filename: "zfoobar.prog.abap", contents: code},
+      {filename: "zquan.tabl.xml", contents: zquan},
+    ];
+    await runAllDatabases(abap, files, () => {
+      expect(abap.console.get()).to.equal("A,'s,3.1250,5.63,none,it's\nB,B,3.7500,6.75,'s,B\n3.7500");
+    }, {snowflake: false});
+  });
+
 });
 
 // DBTABLOG as in open-abap-core, LOGDATA is LRAW 16000
