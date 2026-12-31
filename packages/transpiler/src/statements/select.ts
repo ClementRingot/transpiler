@@ -2,7 +2,7 @@ import * as abaplint from "@abaplint/core";
 import {IStatementTranspiler} from "./_statement_transpiler";
 import {Traversal} from "../traversal";
 import {Chunk} from "../chunk";
-import {FieldChainTranspiler, SQLOrderByTranspiler, SourceTranspiler, SQLCondTranspiler, SQLSourceTranspiler, SQLFieldListTranspiler} from "../expressions";
+import {FieldChainTranspiler, SQLOffsetTranspiler, SQLOrderByTranspiler, SourceTranspiler, SQLCondTranspiler, SQLSourceTranspiler, SQLFieldListTranspiler} from "../expressions";
 import {UniqueIdentifier} from "../unique_identifier";
 import {SQLFromTranspiler} from "../expressions/sql_from";
 import {SQLGroupByTranspiler} from "../expressions/sql_group_by";
@@ -102,6 +102,13 @@ export class SelectTranspiler implements IStatementTranspiler {
     const orderBy = node.findFirstExpression(abaplint.Expressions.SQLOrderBy);
     if (orderBy) {
       select += new SQLOrderByTranspiler().transpile(orderBy, traversal).getCode();
+    }
+    const offset = node.findDirectExpression(abaplint.Expressions.Select)?.findDirectExpression(abaplint.Expressions.SQLOffset);
+    if (offset) {
+      if (node.findFirstExpression(abaplint.Expressions.SQLForAllEntries)) {
+        throw new Error("SelectTranspiler, OFFSET is not possible with FOR ALL ENTRIES");
+      }
+      select = select.trimEnd() + new SQLOffsetTranspiler().transpile(offset, traversal).getCode();
     }
 
     const fieldListDynamics = new Set(fieldList.findAllExpressionsRecursive(abaplint.Expressions.Dynamic));

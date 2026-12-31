@@ -227,6 +227,8 @@ export class SQLiteDatabaseClient implements DB.DatabaseClient {
     select = select.replace(/ DESCENDING/ig, " DESC");
     select = select.replace(/~/g, ".");
     select = select.replace(/ LIMIT 0/g, ""); // hack, todo
+    // SQLite wants the LIMIT in front of the OFFSET, and always one, -1 is no limit
+    select = select.replace(/ OFFSET (\d+)(?: LIMIT (\d+))?$/i, (_, offset, limit) => ` LIMIT ${limit ?? -1} OFFSET ${offset}`);
     // SQLite has no LEFT()/RIGHT() functions, translate to substr()
     select = select.replace(/\bLEFT\s*\(\s*(.+?)\s*,\s*(\d+)\s*\)/ig, "substr($1, 1, $2)");
     select = select.replace(/\bRIGHT\s*\(\s*(.+?)\s*,\s*(\d+)\s*\)/ig, "substr($1, -$2)");

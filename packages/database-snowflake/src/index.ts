@@ -245,6 +245,8 @@ export class SnowflakeDatabaseClient implements DB.DatabaseClient {
     select = select.replace(/ ASCENDING/ig, " ASC");
     select = select.replace(/ DESCENDING/ig, " DESC");
     select = select.replace(/~/g, ".");
+    // snowflake wants the LIMIT in front of the OFFSET, and always one, NULL is no limit
+    select = select.replace(/ OFFSET (\d+)(?: LIMIT (\d+))?$/i, (_, offset, limit) => ` LIMIT ${limit ?? "NULL"} OFFSET ${offset}`);
     return select;
   }
 

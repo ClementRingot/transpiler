@@ -258,7 +258,9 @@ export class HanaDatabaseClient implements DB.DatabaseClient {
       ? s.replace(/ ORDER BY PRIMARY KEY/i, " ORDER BY " + primaryKey.join(", "))
       : s.replace(/ ORDER BY PRIMARY KEY/i, "");
     s = s.replace(/ ASCENDING/ig, " ASC").replace(/ DESCENDING/ig, " DESC")
-      .replace(/~/g, ".").replace(/ LIMIT 0/g, "");
+      .replace(/~/g, ".").replace(/ LIMIT 0/g, "")
+      // HANA wants the LIMIT in front of the OFFSET, and always one
+      .replace(/ OFFSET (\d+)(?: LIMIT (\d+))?$/i, (_, offset, limit) => ` LIMIT ${limit ?? 2147483647} OFFSET ${offset}`);
     return trimLiterals(s);
   }
 

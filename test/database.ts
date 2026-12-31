@@ -4151,6 +4151,47 @@ WRITE / sy-subrc.`;
     });
   });
 
+  it("SELECT with OFFSET", async () => {
+    const code = `
+DATA lt_rows TYPE STANDARD TABLE OF t100 WITH DEFAULT KEY.
+DATA ls_row TYPE t100.
+DATA lv_offset TYPE i VALUE 1.
+DATA lv_msgnr TYPE t100-msgnr.
+DO 5 TIMES.
+  ls_row-sprsl = 'E'.
+  ls_row-arbgb = 'ZOFFSET'.
+  ls_row-msgnr = |00{ sy-index }|.
+  INSERT t100 FROM ls_row.
+ENDDO.
+
+SELECT msgnr FROM t100 WHERE arbgb = 'ZOFFSET' ORDER BY msgnr INTO TABLE @lt_rows UP TO 2 ROWS OFFSET 2.
+PERFORM output.
+SELECT msgnr FROM t100 WHERE arbgb = 'ZOFFSET' ORDER BY msgnr INTO TABLE @lt_rows OFFSET @( lv_offset + 2 ).
+PERFORM output.
+SELECT * FROM t100 WHERE arbgb = 'ZOFFSET' ORDER BY PRIMARY KEY INTO TABLE @lt_rows UP TO 1 ROWS OFFSET @lv_offset.
+PERFORM output.
+SELECT msgnr FROM t100 WHERE arbgb = 'ZOFFSET' ORDER BY msgnr INTO TABLE @lt_rows OFFSET 5.
+PERFORM output.
+SELECT msgnr FROM t100 WHERE arbgb = 'ZOFFSET' ORDER BY msgnr DESCENDING INTO @lv_msgnr OFFSET 3.
+  WRITE / lv_msgnr.
+ENDSELECT.
+
+FORM output.
+  DATA lv_line TYPE string.
+  LOOP AT lt_rows INTO ls_row.
+    lv_line = lv_line && ls_row-msgnr && |,|.
+  ENDLOOP.
+  WRITE / |{ sy-dbcnt }: { lv_line }|.
+ENDFORM.`;
+    const files = [
+      {filename: "zfoobar.prog.abap", contents: code},
+      {filename: "t100.tabl.xml", contents: tabl_t100xml},
+    ];
+    await runAllDatabases(abap, files, () => {
+      expect(abap.console.getTrimmed()).to.equal("2: 003,004,\n2: 004,005,\n1: 002,\n0:\n002\n001");
+    }, {snowflake: false});
+  });
+
   it("UPDATE FROM, with private variable", async () => {
     const code = `
 CLASS lcl DEFINITION.
