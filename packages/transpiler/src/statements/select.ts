@@ -48,7 +48,10 @@ export class SelectTranspiler implements IStatementTranspiler {
     if (fieldList === undefined) {
       throw new Error("SelectTranspiler, field list not found");
     }
-    select += new SQLFieldListTranspiler().transpile(fieldList, traversal, columnsByPosition).getCode() + " ";
+    // INTO (a, b, c) is filled left to right
+    const byPosition = columnsByPosition || (targetOverride === undefined
+      && node.findFirstExpression(abaplint.Expressions.SQLIntoList) !== undefined);
+    select += new SQLFieldListTranspiler().transpile(fieldList, traversal, byPosition).getCode() + " ";
 
     const from = node.findFirstExpression(abaplint.Expressions.SQLFrom);
     if (from) {

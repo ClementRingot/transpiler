@@ -13,19 +13,22 @@ export class SQLFieldListTranspiler implements IExpressionTranspiler {
    * them keyed by column name, so two columns of one name (a~id b~id) come back as
    * one. Where a plain column repeats the name of another in the list, the entries
    * without an alias of their own get one, "#0", "#1", ... by position in the
-   * list: a name no column or alias can have. A list without such a clash is
-   * left exactly as it is.
+   * list: a name no column or alias can have. So do two or more expressions
+   * without an alias, postgres names every "MAX( ... )" just "max". A list without
+   * such a clash is left exactly as it is.
    */
   public transpile(node: Nodes.ExpressionNode, traversal: Traversal, byPosition = false): Chunk {
 
     const clashing = byPosition ? this.clashingNames(node) : new Set<string>();
+    const unnamed = byPosition ? this.unnamedExpressions(node) : new Set<Nodes.ExpressionNode>();
 
     const fields: string[] = [];
     for (const f of node.getChildren() || []) {
       if (f instanceof abaplint.Nodes.ExpressionNode && f.get() instanceof abaplint.Expressions.SQLField) {
         let code = new SQLFieldTranspiler().transpile(f, traversal).getCode();
         const column = this.plainColumn(f);
-        if (column !== undefined && column.alias === false && clashing.has(column.name)) {
+        if ((column !== undefined && column.alias === false && clashing.has(column.name))
+            || (unnamed.size > 1 && unnamed.has(f))) {
           code = code.trimEnd() + ` AS \\"#${fields.length}\\"`;
         }
         fields.push(code);
@@ -60,6 +63,21 @@ export class SQLFieldListTranspiler implements IExpressionTranspiler {
       return {name: as.concatTokens().toLowerCase(), alias: true};
     }
     return undefined;
+  }
+
+  // "MAX( col )", "col1 + col2", ... without "AS name"
+  private unnamedExpressions(node: Nodes.ExpressionNode): Set<Nodes.ExpressionNode> {
+    const ret = new Set<Nodes.ExpressionNode>();
+    for (const f of node.getChildren() || []) {
+      if (f instanceof abaplint.Nodes.ExpressionNode
+          && f.get() instanceof abaplint.Expressions.SQLField
+          && this.plainColumn(f) === undefined
+          && f.findDirectExpression(abaplint.Expressions.SQLAsName) === undefined
+          && f.concatTokens().endsWith("~*") === false) {
+        ret.add(f);
+      }
+    }
+    return ret;
   }
 
   private clashingNames(node: Nodes.ExpressionNode): Set<string> {

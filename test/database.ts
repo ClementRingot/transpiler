@@ -1002,6 +1002,31 @@ ENDSELECT.`;
     }, {snowflake: false});
   });
 
+  it("SELECT SINGLE, INTO list, two columns of one name", async () => {
+    const code = `
+DATA lv_adrnr1 TYPE zjhead-adrnr.
+DATA lv_adrnr2 TYPE zjadr-adrnr.
+SELECT SINGLE h~adrnr a~adrnr a~city INTO (lv_adrnr1, lv_adrnr2, lv_city)
+  FROM ( zjhead AS h INNER JOIN zjadr AS a ON h~adrnr = a~adrnr )
+  WHERE a~city = 'BERGEN'.
+WRITE / |{ lv_adrnr1 } { lv_adrnr2 } { lv_city }|.`;
+    await runAllDatabases(abap, joinFiles(code), () => {
+      expect(abap.console.getTrimmed()).to.equal("A2 A2 BERGEN");
+    }, {snowflake: false});
+  });
+
+  it("SELECT, INTO list, aggregates without an alias", async () => {
+    const code = `
+DATA lv_adrnr TYPE zjadr-adrnr.
+SELECT SINGLE MAX( adrnr ), MAX( city ) FROM zjadr INTO (@lv_adrnr, @lv_city).
+WRITE / |{ lv_adrnr } { lv_city }|.
+SELECT MIN( adrnr ), MIN( city ) FROM zjadr INTO (@lv_adrnr, @lv_city).
+WRITE / |{ lv_adrnr } { lv_city }|.`;
+    await runAllDatabases(abap, joinFiles(code), () => {
+      expect(abap.console.getTrimmed()).to.equal("A3 ROME\nA1 BERGEN");
+    }, {snowflake: false});
+  });
+
   it("SELECT loop, INTO list, dynamic list with two columns of one name: refused, not shifted", async () => {
     const code = `
 DATA lv_adrnr1 TYPE zjhead-adrnr.
