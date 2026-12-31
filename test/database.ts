@@ -5082,6 +5082,42 @@ START-OF-SELECTION.
     });
   });
 
+  it("SELECT, literals with a backslash or a double quote in the WHERE", async () => {
+    const code = `
+DATA ls_row TYPE t100.
+DATA lv_text TYPE t100-text.
+ls_row-sprsl = 'E'.
+ls_row-arbgb = 'ZLIT'.
+ls_row-msgnr = '001'.
+ls_row-text = 'C:\\temp\\1'.
+INSERT t100 FROM ls_row.
+ls_row-msgnr = '002'.
+ls_row-text = 'say "x"'.
+INSERT t100 FROM ls_row.
+ls_row-msgnr = '003'.
+ls_row-text = '100%'.
+INSERT t100 FROM ls_row.
+
+SELECT text FROM t100 INTO lv_text WHERE arbgb = 'ZLIT' AND text = 'C:\\temp\\1'.
+  WRITE / lv_text.
+ENDSELECT.
+SELECT text FROM t100 INTO lv_text WHERE arbgb = 'ZLIT' AND text = 'say "x"'.
+  WRITE / lv_text.
+ENDSELECT.
+SELECT text FROM t100 INTO lv_text WHERE arbgb = 'ZLIT' AND text LIKE '%\\%%' ESCAPE '\\'.
+  WRITE / lv_text.
+ENDSELECT.
+SELECT text FROM t100 WHERE arbgb = 'ZLIT' AND substring( replace( text, 'C:\\', '"' ), 1, 7 ) = '"temp\\1' INTO @lv_text.
+  WRITE / lv_text.
+ENDSELECT.`;
+    await runAllDatabases(abap, [
+      {filename: "zfoobar.prog.abap", contents: code},
+      {filename: "t100.tabl.xml", contents: tabl_t100xml},
+    ], () => {
+      expect(abap.console.getTrimmed()).to.equal("C:\\temp\\1\nsay \"x\"\n100%\nC:\\temp\\1");
+    }, {snowflake: false});
+  });
+
   it("SELECT WHERE NUMC field = integer literal with leading zeros, strict mode", async () => {
     const tabl_zstep = tablXml("ZSTEP_TAB", [
       {name: "MANDT", key: true, type: "CHAR", leng: 3},

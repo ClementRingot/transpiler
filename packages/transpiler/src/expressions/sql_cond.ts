@@ -11,6 +11,7 @@ import {ConstantTranspiler} from "./constant";
 import {SQLFieldListTranspiler} from "./sql_field_list";
 import {SQLFromTranspiler} from "./sql_from";
 import {SQLFunctionTranspiler} from "./sql_function";
+import {sqlLiteral} from "./sql_literal";
 
 export class SQLCondTranspiler implements IExpressionTranspiler {
 
@@ -262,10 +263,8 @@ export class SQLCondTranspiler implements IExpressionTranspiler {
         // the literal is emitted as JavaScript, an integer like 007 must not become an octal literal
         const value = ConstantTranspiler.normalizeInteger(concat);
         ret += "'\" + abap.sqlEscape(" + traversal.toType(field!) + ".set(" + value + ").get()) + \"'";
-      } else if (concat.startsWith("`")) {
-        ret += "'" + concat.substring(1, concat.length - 1).replace(/'/g, "''") + "'";
       } else {
-        ret += concat;
+        ret += sqlLiteral(concat);
       }
     }
     return ret;
@@ -320,7 +319,7 @@ export class SQLCondTranspiler implements IExpressionTranspiler {
           && child instanceof abaplint.Nodes.ExpressionNode) {
         ret += this.sqlOperator(child.concatTokens());
       } else {
-        ret += child.concatTokens();
+        ret += sqlLiteral(child.concatTokens());
       }
     }
     return ret;

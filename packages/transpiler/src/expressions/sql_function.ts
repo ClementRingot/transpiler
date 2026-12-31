@@ -6,6 +6,7 @@ import {Chunk} from "../chunk";
 import {SQLFieldNameTranspiler} from "./sql_field_name";
 import {SimpleSource3Transpiler} from "./simple_source3";
 import {SourceTranspiler} from "./source";
+import {sqlLiteral} from "./sql_literal";
 
 /** SQL function call like substring( field, 8, 1 ), passed through by name */
 export class SQLFunctionTranspiler implements IExpressionTranspiler {
@@ -49,12 +50,7 @@ export class SQLFunctionTranspiler implements IExpressionTranspiler {
       } else if (get instanceof abaplint.Expressions.SQLFunctionInput) {
         ret.push(this.input(c, traversal));
       } else {
-        const concat = c.concatTokens();
-        if (concat.startsWith("`")) {
-          ret.push("'" + concat.substring(1, concat.length - 1).replace(/'/g, "''") + "'");
-        } else {
-          ret.push(concat);
-        }
+        ret.push(sqlLiteral(c.concatTokens()));
       }
     }
     return ret.join(" ").replace(/\( /g, "(").replace(/ \)/g, ")");
