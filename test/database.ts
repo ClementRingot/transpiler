@@ -4118,7 +4118,7 @@ ASSERT sy-dbcnt > 0.`;
     await runAllDatabases(abap, files, () => { return; });
   });
 
-  it.skip("UNION", async () => {
+  it("UNION", async () => {
     const code = `
 DATA lt_t100 TYPE STANDARD TABLE OF t100 WITH EMPTY KEY.
 SELECT sprsl, arbgb, msgnr, text FROM t100 WHERE arbgb = 'ZAG_UNIT_TEST'
@@ -4132,7 +4132,72 @@ WRITE / sy-dbcnt.`;
       {filename: "zag_unit_test.msag.xml", contents: msag_zag_unit_test}];
     await runAllDatabases(abap, files, () => {
       expect(abap.console.get().trimEnd()).to.equal("2");
-    }, {skipVersionCheck: true});
+    }, {snowflake: false});
+  });
+
+  it("UNION, ALL, DISTINCT, group of SELECTs, clauses of each SELECT, and as a loop", async () => {
+    const code = `
+TYPES: BEGIN OF ty_row,
+         arbgb TYPE t100-arbgb,
+         msgnr TYPE t100-msgnr,
+       END OF ty_row.
+DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA ls_t100 TYPE t100.
+DATA lv_arbgb TYPE t100-arbgb VALUE 'B'.
+ls_t100-sprsl = 'E'.
+ls_t100-arbgb = 'A'.
+ls_t100-msgnr = '001'.
+INSERT t100 FROM ls_t100.
+ls_t100-msgnr = '002'.
+INSERT t100 FROM ls_t100.
+ls_t100-arbgb = 'B'.
+INSERT t100 FROM ls_t100.
+
+SELECT arbgb, msgnr FROM t100 WHERE arbgb = 'A'
+  UNION ALL SELECT arbgb, msgnr FROM t100 WHERE msgnr = '002'
+  ORDER BY arbgb, msgnr
+  INTO TABLE @lt_rows.
+PERFORM output.
+SELECT arbgb, msgnr FROM t100
+  UNION DISTINCT SELECT arbgb, msgnr FROM t100 WHERE arbgb = @lv_arbgb
+  ORDER BY arbgb, msgnr
+  INTO TABLE @lt_rows.
+PERFORM output.
+SELECT arbgb, MAX( msgnr ) AS msgnr FROM t100 GROUP BY arbgb
+  UNION ALL SELECT DISTINCT arbgb, MIN( msgnr ) AS msgnr FROM t100 GROUP BY arbgb HAVING COUNT( * ) = 2
+  ORDER BY arbgb, msgnr
+  INTO TABLE @lt_rows.
+PERFORM output.
+SELECT arbgb, msgnr FROM t100 WHERE arbgb = 'B'
+  UNION ALL ( SELECT arbgb, msgnr FROM t100 WHERE arbgb = 'B' UNION SELECT arbgb, msgnr FROM t100 WHERE arbgb = 'B' )
+  INTO TABLE @lt_rows.
+PERFORM output.
+SELECT arbgb, msgnr FROM t100 WHERE msgnr = '001'
+  UNION SELECT arbgb, msgnr FROM t100 WHERE arbgb = 'B'
+  ORDER BY arbgb
+  INTO TABLE @DATA(lt_inline).
+WRITE / lines( lt_inline ).
+SELECT arbgb, msgnr FROM t100 WHERE msgnr = '001'
+  UNION SELECT arbgb, msgnr FROM t100 WHERE arbgb = 'B'
+  ORDER BY arbgb
+  INTO @DATA(ls_loop).
+  WRITE / |{ ls_loop-arbgb }{ ls_loop-msgnr }|.
+ENDSELECT.
+
+FORM output.
+  DATA ls_row TYPE ty_row.
+  DATA lv_line TYPE string.
+  LOOP AT lt_rows INTO ls_row.
+    lv_line = |{ lv_line }{ ls_row-arbgb }{ ls_row-msgnr } |.
+  ENDLOOP.
+  WRITE / lv_line.
+ENDFORM.`;
+    const files = [
+      {filename: "zfoobar_database.prog.abap", contents: code},
+      {filename: "t100.tabl.xml", contents: tabl_t100xml}];
+    await runAllDatabases(abap, files, () => {
+      expect(abap.console.getTrimmed()).to.equal("A001 A002 A002 B002\nA001 A002 B002\nA001 A002 B002\nB002 B002\n2\nA001\nB002");
+    }, {snowflake: false});
   });
 
   it("UPDATE FROM", async () => {

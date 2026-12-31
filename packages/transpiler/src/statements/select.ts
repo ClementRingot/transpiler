@@ -6,6 +6,7 @@ import {FieldChainTranspiler, SQLOrderByTranspiler, SourceTranspiler, SQLCondTra
 import {UniqueIdentifier} from "../unique_identifier";
 import {SQLFromTranspiler} from "../expressions/sql_from";
 import {SQLGroupByTranspiler} from "../expressions/sql_group_by";
+import {SQLSetOpTranspiler} from "../expressions/sql_set_op";
 
 function escapeRegExp(string: string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); // $& means the whole matched string
@@ -16,13 +17,8 @@ export class SelectTranspiler implements IStatementTranspiler {
 
   public transpile(node: abaplint.Nodes.StatementNode, traversal: Traversal, targetOverride?: string,
                    overrideOptions: string[] = [], columnsByPosition = false): Chunk {
-    if (node.findDirectTokenByText("UNION") !== undefined) {
-      return new Chunk(`throw new Error("SELECT UNION, not supported, transpiler, todo");`);
-    } else if (node.findDirectTokenByText("ALL") !== undefined) {
-      throw new Error("SelectTranspiler, UNION ALL todo");
-    } else if (node.findDirectTokenByText("DISTINCT") !== undefined) {
-      throw new Error("SelectTranspiler, UNION DISTINCT todo");
-    }
+    const clauses = node.findDirectExpression(abaplint.Expressions.Select);
+    const setOps = clauses?.findDirectExpressions(abaplint.Expressions.SQLSetOp) || [];
 
     let target = "undefined";
     let intoCorrespondingStructure = false;
@@ -59,7 +55,8 @@ export class SelectTranspiler implements IStatementTranspiler {
 
     let where: abaplint.Nodes.ExpressionNode | undefined = undefined;
     for(const sqlCond of node.findAllExpressions(abaplint.Expressions.SQLCond)){
-      if(this.isWhereExpression(node, sqlCond)){
+      const inSetOp = setOps.length > 0 && sqlCond.getFirstToken().getStart().isAfter(setOps[0].getFirstToken().getStart());
+      if(inSetOp === false && this.isWhereExpression(node, sqlCond)){
         where = sqlCond;
       }
     }
@@ -69,13 +66,12 @@ export class SelectTranspiler implements IStatementTranspiler {
     }
     select += whereClause;
 
-    const groupBy = node.findFirstExpression(abaplint.Expressions.SQLGroupBy);
+    const groupBy = clauses?.findDirectExpression(abaplint.Expressions.SQLGroupBy);
     if (groupBy) {
       select += new SQLGroupByTranspiler().transpile(groupBy, traversal).getCode() + " ";
     }
 
-    const having = node.findDirectExpression(abaplint.Expressions.Select)
-      ?.findDirectExpression(abaplint.Expressions.SQLHaving);
+    const having = clauses?.findDirectExpression(abaplint.Expressions.SQLHaving);
     const havingCond = having?.findFirstExpression(abaplint.Expressions.SQLCond);
     let dynamicHaving: abaplint.Nodes.ExpressionNode | undefined;
     if (havingCond) {
@@ -90,6 +86,10 @@ export class SelectTranspiler implements IStatementTranspiler {
       }
     }
 
+    for (const setOp of setOps) {
+      select += new SQLSetOpTranspiler().transpile(setOp, traversal).getCode() + " ";
+    }
+
     const upTo = node.findFirstExpression(abaplint.Expressions.SQLUpTo);
     if (upTo) {
       const s = upTo.findFirstExpression(abaplint.Expressions.SimpleSource3);
@@ -99,7 +99,7 @@ export class SelectTranspiler implements IStatementTranspiler {
         select += upTo.concatTokens() + " ";
       }
     }
-    const orderBy = node.findFirstExpression(abaplint.Expressions.SQLOrderBy);
+    const orderBy = clauses?.findDirectExpression(abaplint.Expressions.SQLOrderBy);
     if (orderBy) {
       select += new SQLOrderByTranspiler().transpile(orderBy, traversal).getCode();
     }
@@ -155,7 +155,7 @@ export class SelectTranspiler implements IStatementTranspiler {
     if (keys.length > 0) {
       extra = `, primaryKey: ${JSON.stringify(keys)}`;
     }
-    if (node.findDirectExpression(abaplint.Expressions.Select)?.findDirectTokenByText("UPDATE") !== undefined) {
+    if (clauses?.findDirectTokenByText("UPDATE") !== undefined) {
       // SELECT SINGLE FOR UPDATE: the SQL is that of the SELECT SINGLE, the database client takes the row lock or refuses
       extra += `, forUpdate: true`;
     }
